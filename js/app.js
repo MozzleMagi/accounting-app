@@ -34,7 +34,11 @@ function ensureSelectedMonth() {
 function render() {
   ensureSelectedMonth();
   saveUiPrefs();
-  for (const btn of document.querySelectorAll('.tabs button')) btn.classList.toggle('active', btn.dataset.view === ui.view);
+  for (const btn of document.querySelectorAll('.tabs button')) {
+    const active = btn.dataset.view === ui.view;
+    btn.classList.toggle('active', active);
+    if (active) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
+  }
   for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== `view-${ui.view}`;
   const calc = calculate(store.getData(), ui.monthId);
   renderHome(calc);
@@ -45,10 +49,11 @@ function render() {
 function renderHome(calc) {
   const months = monthsNewestFirst();
   $('#month-select').innerHTML = months.map(m => option(m.id, monthName(m), m.id === ui.monthId)).join('');
-  $('#month-select').hidden = $('#edit-month').hidden = !months.length;
+  $('.month-bar').hidden = $('#edit-month').hidden = !months.length;
   $('#home-empty').hidden = months.length > 0;
   $('#home-content').hidden = !months.length;
-  $('#left-to-spend').textContent = formatGBP(calc.leftToSpend);
+  const [pounds, pence] = formatGBP(calc.leftToSpend).split('.');
+  $('#left-to-spend').innerHTML = `${pounds}<span class="pence">.${pence}</span>`;
   $('#left-to-spend').classList.toggle('negative', calc.leftToSpend < 0);
   $('#total-expenses').textContent = formatGBP(calc.totalDisposableExpenses);
   $('#average-fuel').textContent = formatGBP(calc.averageFuel);
@@ -65,7 +70,7 @@ function renderSettings(calc) {
       <td class="wrap">${esc(r.name)}</td>
       <td class="num">${formatGBP(r.amount)}<small>${FREQUENCIES[r.frequency].label}</small></td>
       <td class="num">${formatGBP(monthlyAmount(r))}</td>
-      <td><input type="checkbox" data-pause ${r.paused ? 'checked' : ''} aria-label="Pause ${esc(r.name)}"></td></tr>`)
+      <td class="center"><input type="checkbox" class="switch" data-pause ${r.paused ? 'checked' : ''} aria-label="Pause ${esc(r.name)}"></td></tr>`)
     .join('') || '<tr><td colspan="4" class="empty">No recurring costs yet.</td></tr>';
   $('#recurring-total').textContent = formatGBP(calc.totalRecurring);
 
@@ -92,13 +97,14 @@ function renderSettings(calc) {
 const monthLabel = id => { const m = store.getData().months.find(x => x.id === id); return m ? monthName(m) : ''; };
 
 // type: how the column filters — choice (pick values), text (contains), number (min/max), date (from/to).
+// Listed in display order: the most useful columns first so they fit a phone screen.
 const COLUMNS = [
+  { key: 'category', label: 'Category', type: 'choice', sortValue: e => e.category, display: e => e.category },
+  { key: 'amount', label: 'Amount', type: 'number', sortValue: e => e.amount, display: e => (e.type === 'in' ? '+' : '') + formatGBP(e.amount) },
+  { key: 'description', label: 'Description', type: 'text', sortValue: e => e.description.toLowerCase(), display: e => e.description },
+  { key: 'type', label: 'Type', type: 'choice', sortValue: e => EXPENSE_TYPES[e.type], display: e => EXPENSE_TYPES[e.type] },
   { key: 'createdOn', label: 'Created On', type: 'date', sortValue: e => e.createdOn, display: e => formatDateTime(e.createdOn) },
   { key: 'month', label: 'Month', type: 'choice', sortValue: e => monthLabel(e.monthId), display: e => monthLabel(e.monthId) },
-  { key: 'type', label: 'Type', type: 'choice', sortValue: e => EXPENSE_TYPES[e.type], display: e => EXPENSE_TYPES[e.type] },
-  { key: 'category', label: 'Category', type: 'choice', sortValue: e => e.category, display: e => e.category },
-  { key: 'description', label: 'Description', type: 'text', sortValue: e => e.description.toLowerCase(), display: e => e.description },
-  { key: 'amount', label: 'Amount', type: 'number', sortValue: e => e.amount, display: e => (e.type === 'in' ? '+' : '') + formatGBP(e.amount) },
 ];
 const columnByKey = key => COLUMNS.find(c => c.key === key);
 const grid = { sort: { key: 'createdOn', dir: 'desc' }, filters: {} };
@@ -129,17 +135,22 @@ function renderExpenses() {
   const total = store.getData().expenses.length;
   const rows = visibleExpenses();
   $('#expense-head').innerHTML = COLUMNS.map(c => {
-    const arrow = grid.sort.key === c.key ? (grid.sort.dir === 'asc' ? ' ▲' : ' ▼') : '';
-    const filtered = grid.filters[c.key] ? ' filtered' : '';
-    return `<th><button type="button" class="col${filtered}" data-col="${c.key}">${c.label}${arrow}</button></th>`;
+    const sorted = grid.sort.key === c.key;
+    const arrow = sorted ? `<span aria-hidden="true">${grid.sort.dir === 'asc' ? '↑' : '↓'}</span>` : '';
+    const classes = `col${sorted ? ' sorted' : ''}${grid.filters[c.key] ? ' filtered' : ''}`;
+    const ariaSort = sorted ? ` aria-sort="${grid.sort.dir === 'asc' ? 'ascending' : 'descending'}"` : '';
+    return `<th class="${c.key === 'amount' ? 'th-num' : ''}"${ariaSort}><button type="button" class="${classes}" data-col="${c.key}">${c.label}${arrow}</button></th>`;
   }).join('');
+  const cell = (c, e) => (c.key === 'type'
+    ? `<span class="badge ${e.type}">${esc(c.display(e))}</span>` : esc(c.display(e)));
   $('#expense-rows').innerHTML = rows.map(e => `<tr data-id="${esc(e.id)}">${COLUMNS.map(c =>
-    `<td class="${c.key === 'amount' ? `num ${e.type}` : ''}">${esc(c.display(e))}</td>`).join('')}</tr>`).join('');
+    `<td class="${c.key === 'amount' ? `num ${e.type}` : ''}">${cell(c, e)}</td>`).join('')}</tr>`).join('');
+  $('#expense-rows').closest('table').hidden = rows.length === 0;
   const filtering = Object.keys(grid.filters).length > 0;
   $('#expense-count').textContent = filtering ? `${rows.length} of ${total} records` : `${total} records`;
   $('#clear-filters').hidden = !filtering;
   $('#expense-empty').hidden = rows.length > 0;
-  $('#expense-empty').textContent = total ? 'No expenses match the filters.' : 'No expenses yet.';
+  $('#expense-empty').textContent = total ? 'No expenses match the filters.' : 'No expenses yet. Add one from the Main screen.';
 }
 
 function openColumnMenu(key) {
@@ -193,6 +204,17 @@ function setupColumnMenu() {
   $('#clear-filters').onclick = () => { grid.filters = {}; renderExpenses(); };
 }
 
+// ---------- Feedback ----------
+
+function toast(message) {
+  const el = $('#toast');
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+const capitalise = s => s[0].toUpperCase() + s.slice(1);
+
 // ---------- Record forms ----------
 
 // Wires one record dialog. read(form) returns the record fields (throwing an Error for bad input);
@@ -205,8 +227,8 @@ function recordDialog({ selector, table, noun, read, fill, preview }) {
   const updatePreview = () => { if (previewEl) previewEl.textContent = preview(form); };
   let editingId = null;
 
-  const run = action => {
-    try { action(); dialog.close(); } catch (err) { error.textContent = err.message; }
+  const run = (action, done) => {
+    try { action(); dialog.close(); toast(`${capitalise(noun)} ${done}`); } catch (err) { error.textContent = err.message; }
   };
   form.addEventListener('input', updatePreview);
   form.onsubmit = e => {
@@ -216,10 +238,10 @@ function recordDialog({ selector, table, noun, read, fill, preview }) {
       const fields = read(form);
       if (editingId) store.updateRecord(table, editingId, fields);
       else store.createRecord(table, fields);
-    });
+    }, editingId ? 'updated' : 'added');
   };
   form.querySelector('[data-delete]').onclick = () => {
-    if (confirm(`Delete this ${noun}? This cannot be undone.`)) run(() => store.deleteRecord(table, editingId));
+    if (confirm(`Delete this ${noun}? This cannot be undone.`)) run(() => store.deleteRecord(table, editingId), 'deleted');
   };
   form.querySelector('[data-cancel]').onclick = () => dialog.close();
 
@@ -320,7 +342,7 @@ async function importBackup(file) {
     const text = await file.text();
     if (!confirm('Replace ALL current data with this backup? Export a backup first if unsure.')) return;
     store.importJSON(text);
-    alert('Backup imported.');
+    toast('Backup imported');
   } catch (err) {
     alert(`Import failed, nothing was changed: ${err.message}`);
   }
@@ -336,7 +358,7 @@ document.querySelector('.tabs').addEventListener('click', e => {
   if (btn) { ui.view = btn.dataset.view; render(); window.scrollTo(0, 0); }
 });
 $('#month-select').onchange = e => { ui.monthId = e.target.value; render(); };
-$('#add-month').onclick = () => openMonthForm();
+$('#add-month').onclick = $('#empty-add-month').onclick = () => openMonthForm();
 $('#edit-month').onclick = () => openMonthForm(byId('months', ui.monthId));
 $('#add-expense').onclick = () => openExpenseForm(null, { monthId: ui.monthId });
 $('#expense-rows').addEventListener('click', e => {
@@ -358,6 +380,7 @@ $('#income-form').onsubmit = e => {
     $('#income-error').textContent = '';
     input.blur();
     render();
+    toast('Income saved');
   } catch (err) { $('#income-error').textContent = err.message; }
 };
 $('#export-data').onclick = exportBackup;

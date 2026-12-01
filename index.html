@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Accounting</title>
-  <meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c0d0e" media="(prefers-color-scheme: dark)">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -20,93 +20,133 @@
   <main>
     <!-- Expenses -->
     <section id="view-expenses" class="view wide" hidden>
-      <h1>Expenses</h1>
+      <header class="page-head">
+        <h1>Expenses</h1>
+        <p id="expense-count" class="page-sub"></p>
+      </header>
       <div class="toolbar">
-        <span id="expense-count" class="muted"></span>
-        <button type="button" id="clear-filters" class="link" hidden>Clear filters</button>
+        <p class="hint">Tap a column to sort or filter. Tap a row to edit.</p>
+        <button type="button" id="clear-filters" class="chip" hidden>Clear filters <span aria-hidden="true">×</span></button>
       </div>
-      <div class="table-wrap">
+      <div class="card table-wrap">
         <table class="grid">
           <thead><tr id="expense-head"></tr></thead>
           <tbody id="expense-rows"></tbody>
         </table>
+        <p id="expense-empty" class="empty" hidden></p>
       </div>
-      <p id="expense-empty" class="empty" hidden></p>
     </section>
 
     <!-- Main screen -->
     <section id="view-home" class="view">
       <div class="month-bar">
-        <select id="month-select" aria-label="Month record selected"></select>
-        <button type="button" id="edit-month" class="secondary">Edit</button>
-        <button type="button" id="add-month">Add new month record</button>
-      </div>
-      <div id="home-empty" class="empty" hidden>No month records yet. Add one to start tracking.</div>
-      <div id="home-content">
-        <div class="hero">
-          <div class="label">Left to spend</div>
-          <div id="left-to-spend" class="big"></div>
-          <div class="muted small">(Income − recurring monthly costs − monthly fuel − total disposable expenses so far this month − last month debt)</div>
+        <label class="month-select">
+          <span class="field-label">Month record</span>
+          <select id="month-select" aria-label="Month record selected"></select>
+        </label>
+        <div class="month-actions">
+          <button type="button" id="edit-month" class="secondary">Edit</button>
+          <button type="button" id="add-month" class="secondary" aria-label="Add new month record"><span aria-hidden="true">+</span> New month</button>
         </div>
-        <dl class="stats">
-          <div><dt>Total disposable expenses</dt><dd id="total-expenses"></dd></div>
-          <div><dt>Average monthly fuel</dt><dd id="average-fuel"></dd></div>
-        </dl>
-        <button type="button" id="add-expense" class="primary block">Add an expense</button>
+      </div>
+
+      <div id="home-empty" class="empty-state" hidden>
+        <div class="empty-icon" aria-hidden="true">£</div>
+        <h2>No month records yet</h2>
+        <p>Add your first month record to start tracking, from pay day to pay day.</p>
+        <button type="button" id="empty-add-month" class="primary">Add new month record</button>
+      </div>
+
+      <div id="home-content">
+        <div class="hero card">
+          <p class="hero-label">Left to spend</p>
+          <p id="left-to-spend" class="hero-amount"></p>
+          <p class="hero-formula">(Income − recurring monthly costs − monthly fuel − total disposable expenses so far this month − last month debt)</p>
+        </div>
+        <div class="tiles">
+          <div class="card tile"><p class="tile-label">Total disposable expenses</p><p id="total-expenses" class="tile-value"></p></div>
+          <div class="card tile"><p class="tile-label">Average monthly fuel</p><p id="average-fuel" class="tile-value"></p></div>
+        </div>
+        <button type="button" id="add-expense" class="primary block large"><span aria-hidden="true">+</span> Add an expense</button>
       </div>
     </section>
 
     <!-- Settings -->
     <section id="view-settings" class="view" hidden>
-      <h1>Settings</h1>
+      <header class="page-head"><h1>Settings</h1></header>
 
-      <h2>Monthly income</h2>
-      <form id="income-form" class="inline-form">
-        <input name="income" inputmode="decimal" autocomplete="off" placeholder="Not set" aria-label="Monthly income (£)">
-        <button type="submit">Save</button>
-      </form>
-      <p class="form-error" id="income-error"></p>
+      <section class="group">
+        <h2 class="group-title">Monthly income</h2>
+        <form id="income-form" class="card inline-form">
+          <span class="money"><input name="income" inputmode="decimal" autocomplete="off" placeholder="Not set" aria-label="Monthly income (£)"></span>
+          <button type="submit" class="primary">Save</button>
+        </form>
+        <p class="form-error" id="income-error" role="alert"></p>
+      </section>
 
-      <h2>Recurring costs</h2>
-      <div class="table-wrap">
-        <table class="grid">
-          <thead><tr><th>Name</th><th class="num">Amount</th><th class="num">Monthly</th><th>Paused</th></tr></thead>
-          <tbody id="recurring-rows"></tbody>
-          <tfoot><tr><th colspan="2">Total recurring cost</th><th id="recurring-total" class="num"></th><th></th></tr></tfoot>
-        </table>
-      </div>
-      <button type="button" id="add-recurring" class="secondary">Add recurring cost</button>
+      <section class="group">
+        <div class="group-head">
+          <h2 class="group-title">Recurring costs</h2>
+          <button type="button" id="add-recurring" class="text-button"><span aria-hidden="true">+</span> Add</button>
+        </div>
+        <div class="card table-wrap">
+          <table class="grid">
+            <thead><tr><th>Name</th><th class="num">Amount</th><th class="num">Monthly</th><th class="center">Paused</th></tr></thead>
+            <tbody id="recurring-rows"></tbody>
+            <tfoot><tr><th colspan="2">Total recurring cost</th><th id="recurring-total" class="num"></th><th></th></tr></tfoot>
+          </table>
+        </div>
+      </section>
 
-      <h2>Calculations</h2>
-      <p class="muted small" id="calc-month"></p>
-      <dl class="calc" id="calc-list"></dl>
+      <section class="group">
+        <h2 class="group-title">Calculations</h2>
+        <p class="group-note" id="calc-month"></p>
+        <dl class="card calc" id="calc-list"></dl>
+      </section>
 
-      <h2>Data</h2>
-      <div class="row-buttons">
-        <button type="button" id="export-data" class="secondary">Export backup</button>
-        <button type="button" id="import-data" class="secondary">Import backup</button>
-      </div>
-      <input type="file" id="import-file" accept="application/json,.json" hidden>
-      <p class="muted small">Import replaces all current data with the backup file.</p>
+      <section class="group">
+        <h2 class="group-title">Data</h2>
+        <div class="card data-actions">
+          <button type="button" id="export-data" class="secondary">Export backup</button>
+          <button type="button" id="import-data" class="secondary">Import backup</button>
+        </div>
+        <input type="file" id="import-file" accept="application/json,.json" hidden>
+        <p class="group-note">Import replaces all current data with the backup file.</p>
+      </section>
     </section>
   </main>
 
-  <nav class="tabs">
-    <button type="button" data-view="expenses">Expenses</button>
-    <button type="button" data-view="home">Main</button>
-    <button type="button" data-view="settings">Settings</button>
+  <nav class="tabs" aria-label="Main navigation">
+    <button type="button" data-view="expenses">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+      <span>Expenses</span>
+    </button>
+    <button type="button" data-view="home">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
+      <span>Main</span>
+    </button>
+    <button type="button" data-view="settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      <span>Settings</span>
+    </button>
   </nav>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Month record form -->
   <dialog id="month-dialog">
     <form>
       <h2 data-title></h2>
-      <label>Start date <input type="date" name="startDate" required></label>
-      <label>End date <input type="date" name="endDate" required></label>
-      <label>Amex debt (£) <input name="amexDebt" inputmode="decimal" autocomplete="off"></label>
-      <label>Debit left (£) <input name="debitLeft" inputmode="decimal" autocomplete="off"></label>
-      <p class="muted small" data-preview></p>
-      <p class="form-error"></p>
+      <div class="field-row">
+        <label>Start date <input type="date" name="startDate" required></label>
+        <label>End date <input type="date" name="endDate" required></label>
+      </div>
+      <p class="preview" data-preview></p>
+      <div class="field-row">
+        <label>Amex debt <span class="money"><input name="amexDebt" inputmode="decimal" autocomplete="off" placeholder="Optional"></span></label>
+        <label>Debit left <span class="money"><input name="debitLeft" inputmode="decimal" autocomplete="off" placeholder="Optional"></span></label>
+      </div>
+      <p class="form-error" role="alert"></p>
       <div class="dialog-buttons">
         <button type="button" class="danger" data-delete>Delete</button>
         <button type="button" class="secondary" data-cancel>Cancel</button>
@@ -123,11 +163,11 @@
         <label><input type="radio" name="type" value="out" required> Money out</label>
         <label><input type="radio" name="type" value="in"> Money in</label>
       </div>
-      <label>Amount (£) <input name="amount" inputmode="decimal" autocomplete="off" required></label>
+      <label>Amount <span class="money"><input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" required></span></label>
       <label>Category <select name="category" required></select></label>
       <label>Month <select name="monthId" required></select></label>
-      <label>Description <input name="description" autocomplete="off" maxlength="200"></label>
-      <p class="form-error"></p>
+      <label>Description <input name="description" autocomplete="off" maxlength="200" placeholder="Optional"></label>
+      <p class="form-error" role="alert"></p>
       <div class="dialog-buttons">
         <button type="button" class="danger" data-delete>Delete</button>
         <button type="button" class="secondary" data-cancel>Cancel</button>
@@ -141,11 +181,13 @@
     <form>
       <h2 data-title></h2>
       <label>Name <input name="name" autocomplete="off" maxlength="100" required></label>
-      <label>Amount (£) <input name="amount" inputmode="decimal" autocomplete="off" required></label>
-      <label>Frequency <select name="frequency" required></select></label>
-      <label class="check"><input type="checkbox" name="paused"> Paused (not counted)</label>
-      <p class="muted small" data-preview></p>
-      <p class="form-error"></p>
+      <div class="field-row">
+        <label>Amount <span class="money"><input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" required></span></label>
+        <label>Frequency <select name="frequency" required></select></label>
+      </div>
+      <p class="preview" data-preview></p>
+      <label class="check switch-row">Paused (not counted) <input type="checkbox" name="paused" class="switch"></label>
+      <p class="form-error" role="alert"></p>
       <div class="dialog-buttons">
         <button type="button" class="danger" data-delete>Delete</button>
         <button type="button" class="secondary" data-cancel>Cancel</button>
@@ -158,13 +200,15 @@
   <dialog id="column-dialog">
     <form>
       <h2 data-title></h2>
-      <div class="row-buttons">
-        <button type="button" class="secondary" data-sort="asc">Sort ascending</button>
-        <button type="button" class="secondary" data-sort="desc">Sort descending</button>
+      <p class="section-label">Sort</p>
+      <div class="sort-buttons">
+        <button type="button" class="secondary" data-sort="asc">↑ Ascending</button>
+        <button type="button" class="secondary" data-sort="desc">↓ Descending</button>
       </div>
-      <div data-filter></div>
+      <p class="section-label">Filter</p>
+      <div data-filter class="filter-box"></div>
       <div class="dialog-buttons">
-        <button type="button" class="secondary" data-clear>Clear filter</button>
+        <button type="button" class="danger" data-clear>Clear filter</button>
         <button type="button" class="secondary" data-cancel>Cancel</button>
         <button type="submit" class="primary">Apply</button>
       </div>

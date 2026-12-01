@@ -1,6 +1,6 @@
 // Offline support: cache the app shell, serve it cache-first.
 // Bump CACHE_VERSION whenever any file below changes, so installed apps pick up the update.
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/calc.js', 'js/config.js', 'js/store.js',
