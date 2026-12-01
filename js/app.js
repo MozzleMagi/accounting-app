@@ -1,0 +1,372 @@
+// UI: renders every view from the store and turns user input into store changes.
+import { CATEGORIES, EXPENSE_TYPES, FREQUENCIES, UI_KEY } from './config.js';
+import {
+  calculate, formatDate, formatDateTime, formatGBP, monthName, monthlyAmount, parsePence, penceToInput,
+} from './calc.js';
+import * as store from './store.js';
+
+const $ = sel => document.querySelector(sel);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const option = (value, label, selected) =>
+  `<option value="${esc(value)}"${selected ? ' selected' : ''}>${esc(label)}</option>`;
+const placeholderOption = '<option value="" disabled>Choose…</option>';
+
+// ---------- Per-device UI state ----------
+
+const ui = { view: 'home', monthId: readSavedMonthId() };
+function readSavedMonthId() {
+  try { return JSON.parse(localStorage.getItem(UI_KEY))?.monthId ?? null; } catch { return null; }
+}
+const saveUiPrefs = () => localStorage.setItem(UI_KEY, JSON.stringify({ monthId: ui.monthId }));
+
+const monthsNewestFirst = () => [...store.getData().months].sort((a, b) => b.startDate.localeCompare(a.startDate));
+
+// Keep the selected month valid: the current pay period if there is one, else the newest.
+function ensureSelectedMonth() {
+  const months = monthsNewestFirst();
+  if (months.some(m => m.id === ui.monthId)) return;
+  const today = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
+  ui.monthId = (months.find(m => m.startDate <= today && today <= m.endDate) ?? months[0])?.id ?? null;
+}
+
+// ---------- Rendering ----------
+
+function render() {
+  ensureSelectedMonth();
+  saveUiPrefs();
+  for (const btn of document.querySelectorAll('.tabs button')) btn.classList.toggle('active', btn.dataset.view === ui.view);
+  for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== `view-${ui.view}`;
+  const calc = calculate(store.getData(), ui.monthId);
+  renderHome(calc);
+  renderExpenses();
+  renderSettings(calc);
+}
+
+function renderHome(calc) {
+  const months = monthsNewestFirst();
+  $('#month-select').innerHTML = months.map(m => option(m.id, monthName(m), m.id === ui.monthId)).join('');
+  $('#month-select').hidden = $('#edit-month').hidden = !months.length;
+  $('#home-empty').hidden = months.length > 0;
+  $('#home-content').hidden = !months.length;
+  $('#left-to-spend').textContent = formatGBP(calc.leftToSpend);
+  $('#left-to-spend').classList.toggle('negative', calc.leftToSpend < 0);
+  $('#total-expenses').textContent = formatGBP(calc.totalDisposableExpenses);
+  $('#average-fuel').textContent = formatGBP(calc.averageFuel);
+}
+
+function renderSettings(calc) {
+  const { settings, recurringCosts } = store.getData();
+  const incomeInput = $('#income-form').income;
+  if (document.activeElement !== incomeInput) incomeInput.value = penceToInput(settings.income);
+
+  $('#recurring-rows').innerHTML = [...recurringCosts]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(r => `<tr data-id="${esc(r.id)}" class="${r.paused ? 'paused' : ''}">
+      <td class="wrap">${esc(r.name)}</td>
+      <td class="num">${formatGBP(r.amount)}<small>${FREQUENCIES[r.frequency].label}</small></td>
+      <td class="num">${formatGBP(monthlyAmount(r))}</td>
+      <td><input type="checkbox" data-pause ${r.paused ? 'checked' : ''} aria-label="Pause ${esc(r.name)}"></td></tr>`)
+    .join('') || '<tr><td colspan="4" class="empty">No recurring costs yet.</td></tr>';
+  $('#recurring-total').textContent = formatGBP(calc.totalRecurring);
+
+  $('#calc-month').textContent = calc.month ? `For month record ${monthName(calc.month)}` : 'No month record selected.';
+  const lines = [
+    ['Income', settings.income == null ? 'Not set (£0.00)' : formatGBP(calc.income)],
+    [`Total recurring cost (${calc.activeRecurringCount} active, ${calc.pausedRecurringCount} paused)`, formatGBP(calc.totalRecurring), 'Sum of monthly-normalised, unpaused recurring costs'],
+    ['Fuel expenses total (all months)', formatGBP(calc.fuelTotal), 'Fuel money out − fuel money in'],
+    ['Month records', String(calc.monthCount)],
+    ['Average fuel per month', formatGBP(calc.averageFuel), 'Fuel expenses total ÷ month records'],
+    ['Disposable income', formatGBP(calc.disposableIncome), 'Income − total recurring cost − average fuel'],
+    ['Total disposable expenses', formatGBP(calc.totalDisposableExpenses), 'This month’s money out − money in, excluding fuel'],
+    ['Amex debt', formatGBP(calc.amexDebt)],
+    ['Debit left', formatGBP(calc.debitLeft)],
+    ['Last month debt', formatGBP(calc.lastMonthDebt), 'Amex debt − debit left (0 if negative)'],
+    ['Left to spend', formatGBP(calc.leftToSpend), 'Disposable income − total disposable expenses − last month debt'],
+  ];
+  $('#calc-list').innerHTML = lines.map(([label, value, formula]) =>
+    `<div><dt>${esc(label)}${formula ? `<small>${esc(formula)}</small>` : ''}</dt><dd>${esc(value)}</dd></div>`).join('');
+}
+
+// ---------- Expenses grid (Dataverse-style sort + per-column filter) ----------
+
+const monthLabel = id => { const m = store.getData().months.find(x => x.id === id); return m ? monthName(m) : ''; };
+
+// type: how the column filters — choice (pick values), text (contains), number (min/max), date (from/to).
+const COLUMNS = [
+  { key: 'createdOn', label: 'Created On', type: 'date', sortValue: e => e.createdOn, display: e => formatDateTime(e.createdOn) },
+  { key: 'month', label: 'Month', type: 'choice', sortValue: e => monthLabel(e.monthId), display: e => monthLabel(e.monthId) },
+  { key: 'type', label: 'Type', type: 'choice', sortValue: e => EXPENSE_TYPES[e.type], display: e => EXPENSE_TYPES[e.type] },
+  { key: 'category', label: 'Category', type: 'choice', sortValue: e => e.category, display: e => e.category },
+  { key: 'description', label: 'Description', type: 'text', sortValue: e => e.description.toLowerCase(), display: e => e.description },
+  { key: 'amount', label: 'Amount', type: 'number', sortValue: e => e.amount, display: e => (e.type === 'in' ? '+' : '') + formatGBP(e.amount) },
+];
+const columnByKey = key => COLUMNS.find(c => c.key === key);
+const grid = { sort: { key: 'createdOn', dir: 'desc' }, filters: {} };
+
+const FILTER_TESTS = {
+  choice: (col, f, e) => f.values.includes(col.display(e)),
+  text: (col, f, e) => col.display(e).toLowerCase().includes(f.text.toLowerCase()),
+  number: (col, f, e) => (f.min == null || e.amount >= f.min) && (f.max == null || e.amount <= f.max),
+  date: (col, f, e) => {
+    const day = new Date(e.createdOn).toLocaleDateString('en-CA');
+    return (!f.from || day >= f.from) && (!f.to || day <= f.to);
+  },
+};
+
+function visibleExpenses() {
+  const { key, dir } = grid.sort;
+  const col = columnByKey(key);
+  const sign = dir === 'asc' ? 1 : -1;
+  return store.getData().expenses
+    .filter(e => Object.entries(grid.filters).every(([k, f]) => FILTER_TESTS[columnByKey(k).type](columnByKey(k), f, e)))
+    .sort((a, b) => {
+      const x = col.sortValue(a), y = col.sortValue(b);
+      return sign * (typeof x === 'number' ? x - y : x.localeCompare(y)) || b.createdOn.localeCompare(a.createdOn);
+    });
+}
+
+function renderExpenses() {
+  const total = store.getData().expenses.length;
+  const rows = visibleExpenses();
+  $('#expense-head').innerHTML = COLUMNS.map(c => {
+    const arrow = grid.sort.key === c.key ? (grid.sort.dir === 'asc' ? ' ▲' : ' ▼') : '';
+    const filtered = grid.filters[c.key] ? ' filtered' : '';
+    return `<th><button type="button" class="col${filtered}" data-col="${c.key}">${c.label}${arrow}</button></th>`;
+  }).join('');
+  $('#expense-rows').innerHTML = rows.map(e => `<tr data-id="${esc(e.id)}">${COLUMNS.map(c =>
+    `<td class="${c.key === 'amount' ? `num ${e.type}` : ''}">${esc(c.display(e))}</td>`).join('')}</tr>`).join('');
+  const filtering = Object.keys(grid.filters).length > 0;
+  $('#expense-count').textContent = filtering ? `${rows.length} of ${total} records` : `${total} records`;
+  $('#clear-filters').hidden = !filtering;
+  $('#expense-empty').hidden = rows.length > 0;
+  $('#expense-empty').textContent = total ? 'No expenses match the filters.' : 'No expenses yet.';
+}
+
+function openColumnMenu(key) {
+  const col = columnByKey(key);
+  const dialog = $('#column-dialog');
+  const f = grid.filters[key];
+  dialog.querySelector('[data-title]').textContent = col.label;
+  const box = dialog.querySelector('[data-filter]');
+  if (col.type === 'choice') {
+    const values = [...new Set(store.getData().expenses.map(col.display))].sort();
+    box.innerHTML = values.length
+      ? values.map(v => `<label class="check"><input type="checkbox" name="values" value="${esc(v)}" ${f?.values.includes(v) ? 'checked' : ''}> ${esc(v)}</label>`).join('')
+      : '<p class="muted">No values to filter.</p>';
+  } else if (col.type === 'text') {
+    box.innerHTML = `<label>Contains <input name="text" autocomplete="off" value="${esc(f?.text ?? '')}"></label>`;
+  } else if (col.type === 'number') {
+    box.innerHTML = `<label>At least (£) <input name="min" inputmode="decimal" value="${penceToInput(f?.min)}"></label>
+      <label>At most (£) <input name="max" inputmode="decimal" value="${penceToInput(f?.max)}"></label>`;
+  } else {
+    box.innerHTML = `<label>From <input type="date" name="from" value="${f?.from ?? ''}"></label>
+      <label>To <input type="date" name="to" value="${f?.to ?? ''}"></label>`;
+  }
+  dialog.dataset.col = key;
+  dialog.showModal();
+}
+
+// Reads the column menu form into a filter, or null when it filters nothing.
+function readColumnFilter(col, form) {
+  const fd = new FormData(form);
+  if (col.type === 'choice') { const values = fd.getAll('values'); return values.length ? { values } : null; }
+  if (col.type === 'text') { const text = fd.get('text').trim(); return text ? { text } : null; }
+  if (col.type === 'date') { const from = fd.get('from'), to = fd.get('to'); return from || to ? { from, to } : null; }
+  const min = parsePence(fd.get('min')), max = parsePence(fd.get('max'));
+  return min != null || max != null ? { min, max } : null;
+}
+
+function setupColumnMenu() {
+  const dialog = $('#column-dialog');
+  const form = dialog.querySelector('form');
+  const done = () => { dialog.close(); renderExpenses(); };
+  $('#expense-head').addEventListener('click', e => { const b = e.target.closest('[data-col]'); if (b) openColumnMenu(b.dataset.col); });
+  for (const b of dialog.querySelectorAll('[data-sort]')) b.onclick = () => { grid.sort = { key: dialog.dataset.col, dir: b.dataset.sort }; done(); };
+  dialog.querySelector('[data-clear]').onclick = () => { delete grid.filters[dialog.dataset.col]; done(); };
+  dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
+  form.onsubmit = e => {
+    e.preventDefault();
+    const filter = readColumnFilter(columnByKey(dialog.dataset.col), form);
+    if (filter) grid.filters[dialog.dataset.col] = filter; else delete grid.filters[dialog.dataset.col];
+    done();
+  };
+  $('#clear-filters').onclick = () => { grid.filters = {}; renderExpenses(); };
+}
+
+// ---------- Record forms ----------
+
+// Wires one record dialog. read(form) returns the record fields (throwing an Error for bad input);
+// fill(form, record) pre-fills it; preview(form) optionally returns live helper text.
+function recordDialog({ selector, table, noun, read, fill, preview }) {
+  const dialog = $(selector);
+  const form = dialog.querySelector('form');
+  const error = form.querySelector('.form-error');
+  const previewEl = form.querySelector('[data-preview]');
+  const updatePreview = () => { if (previewEl) previewEl.textContent = preview(form); };
+  let editingId = null;
+
+  const run = action => {
+    try { action(); dialog.close(); } catch (err) { error.textContent = err.message; }
+  };
+  form.addEventListener('input', updatePreview);
+  form.onsubmit = e => {
+    e.preventDefault();
+    if (!dialog.open) return; // ignore a second tap after saving (prevents duplicate records)
+    run(() => {
+      const fields = read(form);
+      if (editingId) store.updateRecord(table, editingId, fields);
+      else store.createRecord(table, fields);
+    });
+  };
+  form.querySelector('[data-delete]').onclick = () => {
+    if (confirm(`Delete this ${noun}? This cannot be undone.`)) run(() => store.deleteRecord(table, editingId));
+  };
+  form.querySelector('[data-cancel]').onclick = () => dialog.close();
+
+  return (record = null, defaults = {}) => {
+    editingId = record?.id ?? null;
+    form.reset();
+    error.textContent = '';
+    form.querySelector('[data-title]').textContent = `${record ? 'Edit' : 'Add'} ${noun}`;
+    form.querySelector('[data-delete]').hidden = !record;
+    fill(form, record ?? defaults);
+    updatePreview();
+    dialog.showModal();
+  };
+}
+
+const requiredPence = (value, label) => {
+  const p = parsePence(value);
+  if (!p) throw new Error(`Enter a valid ${label} greater than £0.`);
+  return p;
+};
+const optionalPence = (value, label) => {
+  if (String(value).trim() === '') return null;
+  const p = parsePence(value);
+  if (p == null) throw new Error(`Enter a valid ${label}, or leave it blank.`);
+  return p;
+};
+
+const openMonthForm = recordDialog({
+  selector: '#month-dialog', table: 'months', noun: 'month record',
+  read: f => ({
+    startDate: f.startDate.value, endDate: f.endDate.value,
+    amexDebt: optionalPence(f.amexDebt.value, 'Amex debt'), debitLeft: optionalPence(f.debitLeft.value, 'debit left'),
+  }),
+  fill: (f, m) => {
+    f.startDate.value = m.startDate ?? '';
+    f.endDate.value = m.endDate ?? '';
+    f.amexDebt.value = penceToInput(m.amexDebt);
+    f.debitLeft.value = penceToInput(m.debitLeft);
+  },
+  preview: f => (f.startDate.value && f.endDate.value ? `Name: ${monthName({ startDate: f.startDate.value, endDate: f.endDate.value })}` : ''),
+});
+
+const openExpenseForm = recordDialog({
+  selector: '#expense-dialog', table: 'expenses', noun: 'expense',
+  read: f => ({
+    type: f.type.value, amount: requiredPence(f.amount.value, 'amount'),
+    category: f.category.value, monthId: f.monthId.value, description: f.description.value.trim(),
+  }),
+  fill: (f, e) => {
+    // Keep a category no longer in the config list selectable on old records.
+    const categories = e.category && !CATEGORIES.includes(e.category) ? [...CATEGORIES, e.category] : CATEGORIES;
+    f.category.innerHTML = placeholderOption + categories.map(c => option(c, c, c === e.category)).join('');
+    if (!e.category) f.category.value = '';
+    f.monthId.innerHTML = monthsNewestFirst().map(m => option(m.id, monthName(m), m.id === e.monthId)).join('');
+    f.type.value = e.type ?? 'out';
+    f.amount.value = penceToInput(e.amount);
+    f.description.value = e.description ?? '';
+  },
+});
+
+const openRecurringForm = recordDialog({
+  selector: '#recurring-dialog', table: 'recurringCosts', noun: 'recurring cost',
+  read: f => ({
+    name: f.elements.name.value.trim(), amount: requiredPence(f.amount.value, 'amount'),
+    frequency: f.frequency.value, paused: f.paused.checked,
+  }),
+  fill: (f, r) => {
+    f.frequency.innerHTML = placeholderOption + Object.entries(FREQUENCIES).map(([k, v]) => option(k, v.label, k === r.frequency)).join('');
+    if (!r.frequency) f.frequency.value = '';
+    f.elements.name.value = r.name ?? '';
+    f.amount.value = penceToInput(r.amount);
+    f.paused.checked = r.paused ?? false;
+  },
+  preview: f => {
+    const amount = parsePence(f.amount.value);
+    return amount && f.frequency.value ? `Monthly: ${formatGBP(monthlyAmount({ amount, frequency: f.frequency.value }))}` : '';
+  },
+});
+
+// ---------- Backup import / export ----------
+
+async function exportBackup() {
+  const name = `accounting-backup-${new Date().toLocaleDateString('en-CA')}.json`;
+  const file = new File([store.exportJSON()], name, { type: 'application/json' });
+  // Phones (iOS): the share sheet offers "Save to Files". Desktop: a normal download.
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); } catch (err) { if (err.name !== 'AbortError') alert(`Export failed: ${err.message}`); }
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function importBackup(file) {
+  try {
+    const text = await file.text();
+    if (!confirm('Replace ALL current data with this backup? Export a backup first if unsure.')) return;
+    store.importJSON(text);
+    alert('Backup imported.');
+  } catch (err) {
+    alert(`Import failed, nothing was changed: ${err.message}`);
+  }
+}
+
+// ---------- Event wiring ----------
+
+const byId = (table, id) => store.getData()[table].find(r => r.id === id);
+const showError = action => { try { action(); } catch (err) { alert(err.message); } };
+
+document.querySelector('.tabs').addEventListener('click', e => {
+  const btn = e.target.closest('[data-view]');
+  if (btn) { ui.view = btn.dataset.view; render(); window.scrollTo(0, 0); }
+});
+$('#month-select').onchange = e => { ui.monthId = e.target.value; render(); };
+$('#add-month').onclick = () => openMonthForm();
+$('#edit-month').onclick = () => openMonthForm(byId('months', ui.monthId));
+$('#add-expense').onclick = () => openExpenseForm(null, { monthId: ui.monthId });
+$('#expense-rows').addEventListener('click', e => {
+  const row = e.target.closest('tr[data-id]');
+  if (row) openExpenseForm(byId('expenses', row.dataset.id));
+});
+$('#add-recurring').onclick = () => openRecurringForm();
+$('#recurring-rows').addEventListener('click', e => {
+  const row = e.target.closest('tr[data-id]');
+  if (!row) return;
+  if (e.target.matches('[data-pause]')) showError(() => store.updateRecord('recurringCosts', row.dataset.id, { paused: e.target.checked }));
+  else openRecurringForm(byId('recurringCosts', row.dataset.id));
+});
+$('#income-form').onsubmit = e => {
+  e.preventDefault();
+  const input = e.target.income;
+  try {
+    store.setIncome(optionalPence(input.value, 'income'));
+    $('#income-error').textContent = '';
+    input.blur();
+    render();
+  } catch (err) { $('#income-error').textContent = err.message; }
+};
+$('#export-data').onclick = exportBackup;
+$('#import-data').onclick = () => $('#import-file').click();
+$('#import-file').onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (file) importBackup(file); };
+
+setupColumnMenu();
+store.subscribe(render);
+render();
+
+navigator.storage?.persist?.(); // ask the browser not to evict saved data
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
