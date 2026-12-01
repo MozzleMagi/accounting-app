@@ -78,8 +78,8 @@ function renderSettings(calc) {
   const lines = [
     ['Income', settings.income == null ? 'Not set (£0.00)' : formatGBP(calc.income)],
     [`Total recurring cost (${calc.activeRecurringCount} active, ${calc.pausedRecurringCount} paused)`, formatGBP(calc.totalRecurring), 'Sum of monthly-normalised, unpaused recurring costs'],
-    ['Fuel expenses total (all months)', formatGBP(calc.fuelTotal), 'Fuel money out − fuel money in'],
-    ['Month records', String(calc.monthCount)],
+    ['Fuel expenses total (excluding latest month)', formatGBP(calc.fuelTotal), 'Fuel money out − fuel money in'],
+    ['Month records (excluding latest month)', String(calc.monthCount)],
     ['Average fuel per month', formatGBP(calc.averageFuel), 'Fuel expenses total ÷ month records'],
     ['Disposable income', formatGBP(calc.disposableIncome), 'Income − total recurring cost − average fuel'],
     ['Total disposable expenses', formatGBP(calc.totalDisposableExpenses), 'This month’s money out − money in, excluding fuel'],

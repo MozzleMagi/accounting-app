@@ -60,17 +60,18 @@ test('calculate: full left-to-spend formula', () => {
 
   const m1 = calculate(data, 'm1');
   assert.equal(m1.totalRecurring, 5333);
-  assert.equal(m1.fuelTotal, 10001);
-  assert.equal(m1.averageFuel, 5001); // 10001 ÷ 2 = 5000.5 → 5001
-  assert.equal(m1.disposableIncome, 300000 - 5333 - 5001);
+  assert.equal(m1.fuelTotal, 6000); // latest month (m2) fuel excluded
+  assert.equal(m1.monthCount, 1);
+  assert.equal(m1.averageFuel, 6000);
+  assert.equal(m1.disposableIncome, 300000 - 5333 - 6000);
   assert.equal(m1.totalDisposableExpenses, 2500); // fuel excluded
   assert.equal(m1.lastMonthDebt, 30000);
-  assert.equal(m1.leftToSpend, 289666 - 2500 - 30000);
+  assert.equal(m1.leftToSpend, 288667 - 2500 - 30000);
 
   const m2 = calculate(data, 'm2');
   assert.equal(m2.totalDisposableExpenses, 2500); // 4000 out − 1500 in
   assert.equal(m2.lastMonthDebt, 0); // negative debt clamps to 0
-  assert.equal(m2.leftToSpend, 289666 - 2500);
+  assert.equal(m2.leftToSpend, 288667 - 2500);
 });
 
 test('calculate: empty data and missing values', () => {
@@ -79,4 +80,17 @@ test('calculate: empty data and missing values', () => {
   const m = calculate({ settings: { income: 100 }, months: [{ id: 'a', amexDebt: null, debitLeft: null }], recurringCosts: [], expenses: [] }, 'a');
   assert.equal(m.lastMonthDebt, 0);
   assert.equal(m.leftToSpend, 100);
+});
+
+test('average fuel excludes the latest month (Jan 20, Feb 32, Mar 11, Apr 50 → 63 ÷ 3)', () => {
+  const months = [['jan', '2027-01-01'], ['feb', '2027-02-01'], ['mar', '2027-03-01'], ['apr', '2027-04-01']]
+    .map(([id, startDate]) => ({ id, startDate, endDate: startDate.replace('-01', '-28'), amexDebt: null, debitLeft: null }));
+  const fuel = { jan: 2000, feb: 3200, mar: 1100, apr: 5000 };
+  const expenses = Object.entries(fuel).map(([monthId, amount]) => ({ monthId, type: 'out', category: 'Fuel', amount }));
+  const r = calculate({ settings: { income: null }, months, recurringCosts: [], expenses }, 'apr');
+  assert.equal(r.fuelTotal, 6300);
+  assert.equal(r.monthCount, 3);
+  assert.equal(r.averageFuel, 2100);
+  const one = calculate({ settings: { income: null }, months: [months[0]], recurringCosts: [], expenses: [expenses[0]] }, 'jan');
+  assert.deepEqual([one.fuelTotal, one.monthCount, one.averageFuel], [0, 0, 0]); // only month: nothing completed yet
 });

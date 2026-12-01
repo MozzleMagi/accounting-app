@@ -60,8 +60,11 @@ export function calculate(data, monthId) {
 
   const income = data.settings.income ?? 0;
   const totalRecurring = sum(activeRecurring.map(monthlyAmount));
-  const fuelTotal = sum(data.expenses.filter(isFuel).map(signedAmount));
-  const monthCount = data.months.length;
+  // Average fuel uses completed months only: the latest month record (newest start date)
+  // and its fuel expenses are left out.
+  const latestMonth = data.months.reduce((latest, m) => (!latest || m.startDate > latest.startDate ? m : latest), null);
+  const fuelTotal = sum(data.expenses.filter(e => isFuel(e) && e.monthId !== latestMonth?.id).map(signedAmount));
+  const monthCount = Math.max(0, data.months.length - 1);
   const averageFuel = monthCount ? divRound(fuelTotal, monthCount) : 0;
   const disposableIncome = income - totalRecurring - averageFuel;
 
