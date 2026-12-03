@@ -1,9 +1,9 @@
-# Publishes the site to GitHub Pages on every push to main.
+# Publishes the site to GitHub Pages on every push to the Claude development branch.
 name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [claude/quirky-wright-mb701f]
   workflow_dispatch:
 
 permissions:
@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/claude/quirky-wright-mb701f'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
