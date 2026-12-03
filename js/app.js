@@ -398,4 +398,61 @@ store.subscribe(render);
 render();
 
 navigator.storage?.persist?.(); // ask the browser not to evict saved data
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator) {
+  const workers = navigator.serviceWorker;
+  const refreshButton = $('#refresh-app');
+  let controlled = Boolean(workers.controller);
+
+  workers.addEventListener('controllerchange', () => {
+    // Initial installation needs no reload. Subsequent updates do.
+    if (controlled) {
+      if (document.querySelector('dialog[open]') || document.activeElement?.matches('input, textarea, select')) {
+        toast('Update ready. Refresh app when finished editing.');
+      } else {
+        location.reload();
+      }
+    }
+    controlled = true;
+  });
+
+  const registration = workers.register('sw.js', { updateViaCache: 'none' });
+  registration.catch(console.error);
+  const checkForUpdate = () => registration.then(r => r.update()).catch(console.error);
+  checkForUpdate();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkForUpdate();
+  });
+
+  refreshButton.onclick = async () => {
+    refreshButton.disabled = true;
+    refreshButton.textContent = 'Refreshing…';
+    try {
+      const r = await registration;
+      await r.update();
+      const worker = workers.controller ?? r.active;
+      if (!worker) throw new Error('App is still installing. Try again.');
+      await new Promise((resolve, reject) => {
+        const channel = new MessageChannel();
+        const finish = ok => {
+          clearTimeout(timer);
+          channel.port1.close();
+          if (ok) resolve(); else reject(new Error('Could not download app files. Check your connection and try again.'));
+        };
+        const timer = setTimeout(() => finish(false), 30000);
+        channel.port1.onmessage = event => finish(event.data === true);
+        try {
+          worker.postMessage('refresh-app', [channel.port2]);
+        } catch {
+          finish(false);
+        }
+      });
+      location.reload();
+    } catch (err) {
+      alert(`Refresh failed: ${err.message}`);
+      refreshButton.disabled = false;
+      refreshButton.textContent = 'Refresh app';
+    }
+  };
+} else {
+  $('#refresh-app').disabled = true;
+}
