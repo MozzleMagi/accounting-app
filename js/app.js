@@ -1,7 +1,7 @@
 // UI: renders every view from the store and turns user input into store changes.
 import { CATEGORIES, EXPENSE_TYPES, FREQUENCIES, UI_KEY } from './config.js';
 import {
-  calculate, formatDate, formatDateTime, formatGBP, monthName, monthlyAmount, parsePence, penceToInput,
+  calculate, divRound, formatDate, formatDateTime, formatGBP, monthName, monthlyAmount, parsePence, penceToInput,
 } from './calc.js';
 import * as store from './store.js';
 
@@ -55,6 +55,12 @@ function renderHome(calc) {
   const [pounds, pence] = formatGBP(calc.leftToSpend).split('.');
   $('#left-to-spend').innerHTML = `${pounds}<span class="pence">.${pence}</span>`;
   $('#left-to-spend').classList.toggle('negative', calc.leftToSpend < 0);
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const daysLeft = calc.month
+    ? (Date.parse(calc.month.endDate) - Math.max(today, Date.parse(calc.month.startDate))) / 86400000 + 1
+    : 0;
+  $('#daily-spend').textContent = daysLeft > 0 ? formatGBP(divRound(calc.leftToSpend, daysLeft)) : '—';
   $('#total-expenses').textContent = formatGBP(calc.totalDisposableExpenses);
   $('#average-fuel').textContent = formatGBP(calc.averageFuel);
 }
