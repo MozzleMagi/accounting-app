@@ -115,6 +115,13 @@ const COLUMNS = [
 const columnByKey = key => COLUMNS.find(c => c.key === key);
 const grid = { sort: { key: 'createdOn', dir: 'desc' }, filters: {} };
 
+function defaultMonthFilter() {
+  const today = new Date().toLocaleDateString('en-CA');
+  const month = monthsNewestFirst().find(m => m.startDate <= today && today <= m.endDate);
+  if (month) grid.filters.month = { values: [monthName(month)] };
+  else delete grid.filters.month;
+}
+
 const FILTER_TESTS = {
   choice: (col, f, e) => f.values.includes(col.display(e)),
   text: (col, f, e) => col.display(e).toLowerCase().includes(f.text.toLowerCase()),
@@ -394,8 +401,17 @@ $('#import-data').onclick = () => $('#import-file').click();
 $('#import-file').onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (file) importBackup(file); };
 
 setupColumnMenu();
+defaultMonthFilter();
 store.subscribe(render);
 render();
+
+// Reopening an installed web app may resume its existing page instead of reloading.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    defaultMonthFilter();
+    renderExpenses();
+  }
+});
 
 navigator.storage?.persist?.(); // ask the browser not to evict saved data
 if ('serviceWorker' in navigator) {
