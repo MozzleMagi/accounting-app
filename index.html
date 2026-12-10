@@ -28,14 +28,16 @@
         <p class="hint">Tap a column to sort or filter. Tap a row to edit.</p>
         <button type="button" id="clear-filters" class="chip" hidden>Clear filters <span aria-hidden="true">×</span></button>
       </div>
-      <div class="card table-wrap">
-        <table class="grid">
-          <thead>
-            <tr><th scope="row">Total</th><th id="expense-total" class="num" aria-live="polite"></th><th colspan="4"></th></tr>
-            <tr id="expense-head"></tr>
-          </thead>
-          <tbody id="expense-rows"></tbody>
-        </table>
+      <div class="card expense-table-card">
+        <div class="table-wrap">
+          <table class="grid">
+            <thead>
+              <tr><th scope="row">Total</th><th id="expense-total" class="num" aria-live="polite"></th><th colspan="4"></th></tr>
+              <tr id="expense-head"></tr>
+            </thead>
+            <tbody id="expense-rows"></tbody>
+          </table>
+        </div>
         <p id="expense-empty" class="empty" hidden></p>
       </div>
     </section>
@@ -124,7 +126,7 @@
         <div class="card data-actions">
           <button type="button" id="refresh-app" class="secondary">Refresh app</button>
         </div>
-        <p class="group-note">Version 7 · Refresh downloads the latest app files and keeps your saved records.</p>
+        <p class="group-note">Version 8 · Refresh downloads the latest app files and keeps your saved records.</p>
       </section>
     </section>
   </main>

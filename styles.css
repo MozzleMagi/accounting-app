@@ -237,6 +237,9 @@ label.check { display: flex; align-items: center; gap: var(--space-3); font-size
 .toolbar { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin: calc(var(--space-2) * -1) 0 var(--space-3); min-height: 32px; }
 .hint { color: var(--muted); font-size: 0.8125rem; }
 .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+/* Keep the rounded frame stationary and suppress horizontal rubber-banding on iOS. */
+.expense-table-card { overflow: hidden; }
+.expense-table-card .table-wrap { overscroll-behavior-x: none; }
 .grid { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
 .grid th, .grid td { padding: 12px 14px; text-align: left; white-space: nowrap; }
 .grid td { border-top: 1px solid var(--border); }
