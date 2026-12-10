@@ -140,6 +140,7 @@ function visibleExpenses() {
 function renderExpenses() {
   const total = store.getData().expenses.length;
   const rows = visibleExpenses();
+  $('#expense-total').textContent = formatGBP(rows.reduce((sum, e) => sum + e.amount, 0));
   $('#expense-head').innerHTML = COLUMNS.map(c => {
     const sorted = grid.sort.key === c.key;
     const arrow = sorted ? `<span aria-hidden="true">${grid.sort.dir === 'asc' ? '↑' : '↓'}</span>` : '';
@@ -151,7 +152,6 @@ function renderExpenses() {
     ? `<span class="badge ${e.type}">${esc(c.display(e))}</span>` : esc(c.display(e)));
   $('#expense-rows').innerHTML = rows.map(e => `<tr data-id="${esc(e.id)}">${COLUMNS.map(c =>
     `<td class="${c.key === 'amount' ? `num ${e.type}` : ''}">${cell(c, e)}</td>`).join('')}</tr>`).join('');
-  $('#expense-rows').closest('table').hidden = rows.length === 0;
   const filtering = Object.keys(grid.filters).length > 0;
   $('#expense-count').textContent = filtering ? `${rows.length} of ${total} records` : `${total} records`;
   $('#clear-filters').hidden = !filtering;
