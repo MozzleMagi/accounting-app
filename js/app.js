@@ -1,7 +1,7 @@
 // UI: renders every view from the store and turns user input into store changes.
 import { CATEGORIES, EXPENSE_TYPES, FREQUENCIES, UI_KEY } from './config.js';
 import {
-  calculate, divRound, formatDate, formatDateTime, formatGBP, monthName, monthlyAmount, parsePence, penceToInput,
+  calculate, divRound, formatDate, formatDateTime, formatGBP, monthName, monthlyAmount, parsePence, penceToInput, signedAmount,
 } from './calc.js';
 import * as store from './store.js';
 
@@ -147,7 +147,7 @@ function visibleExpenses() {
 function renderExpenses() {
   const total = store.getData().expenses.length;
   const rows = visibleExpenses();
-  $('#expense-total').textContent = formatGBP(rows.reduce((sum, e) => sum + e.amount, 0));
+  $('#expense-total').textContent = formatGBP(rows.reduce((sum, e) => sum + signedAmount(e), 0));
   $('#expense-head').innerHTML = COLUMNS.map(c => {
     const sorted = grid.sort.key === c.key;
     const arrow = sorted ? `<span aria-hidden="true">${grid.sort.dir === 'asc' ? '↑' : '↓'}</span>` : '';
