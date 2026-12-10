@@ -1,6 +1,6 @@
 // Pure money helpers and calculated values. All amounts are integer pence,
 // so arithmetic is exact; the only rounding is an explicit divRound to the nearest penny.
-import { FREQUENCIES, FUEL_CATEGORY, MONTH_NAMES } from './config.js';
+import { FREQUENCIES, FUEL_CATEGORY, MONTH_NAMES, expenseCategories } from './config.js';
 
 const MAX_PENCE = 10_000_000_000; // £100,000,000 sanity cap on a single entered amount
 
@@ -51,7 +51,7 @@ export const monthlyAmount = r => divRound(r.amount * FREQUENCIES[r.frequency].p
 // Money out adds to expenses, money in takes away.
 export const signedAmount = e => (e.type === 'out' ? e.amount : -e.amount);
 
-export const isFuel = e => e.category === FUEL_CATEGORY;
+export const isFuel = e => expenseCategories(e).includes(FUEL_CATEGORY);
 
 // Every calculated value for one month record (monthId may be null when no month exists).
 export function calculate(data, monthId) {

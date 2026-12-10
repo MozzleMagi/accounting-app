@@ -4,16 +4,19 @@ export const STORAGE_KEY = 'accounting-app:data';
 export const UI_KEY = 'accounting-app:ui'; // per-device UI preferences (selected month)
 export const SCHEMA_VERSION = 1;
 
-// Expense categories (single choice). Add, remove or reorder freely,
+// Expense categories (multiple choice). Add, remove or reorder freely,
 // but keep FUEL_CATEGORY in the list: it drives the Average Fuel calculation.
 export const FUEL_CATEGORY = 'Fuel';
 export const CATEGORIES = [
-  'Bills', 'Car Maintenance', 'Cash Withdrawal', 'Charity', 'Childcare', 'Clothing',
-  'Eating Out', 'Education', 'Entertainment', 'Fuel', 'Gifts', 'Groceries',
-  'Health', 'Hobbies', 'Holidays', 'Home', 'Household', 'Insurance', 'Parking',
-  'Personal Care', 'Pets', 'Public Transport', 'Refund', 'Savings', 'Shopping',
-  'Subscriptions', 'Takeaway', 'Technology', 'Transfer', 'Other',
+  'Car Maintenance', 'Clothing',
+  'Eating Out', 'Education', 'Entertainment', 'Food', 'Fuel', 'Gifts', 'Groceries',
+  'Health', 'Hobbies', 'Holidays', 'Household', 'Insurance', 'Lunch', 'Parking',
+  'Personal Care', 'Public Transport', 'Refund', 'Savings', 'Shopping',
+  'Takeaway', 'Technology', 'Transfer', 'Other',
 ];
+
+// Keep the existing string storage format compatible with old backups.
+export const expenseCategories = e => e.category ? e.category.split(', ') : [];
 
 // Money coming out adds to expenses; money coming in subtracts from them.
 export const EXPENSE_TYPES = { out: 'Money out', in: 'Money in' };

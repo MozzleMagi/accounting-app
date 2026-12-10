@@ -1,5 +1,5 @@
 // UI: renders every view from the store and turns user input into store changes.
-import { CATEGORIES, EXPENSE_TYPES, FREQUENCIES, UI_KEY } from './config.js';
+import { CATEGORIES, EXPENSE_TYPES, FREQUENCIES, UI_KEY, expenseCategories } from './config.js';
 import {
   calculate, divRound, formatDate, formatDateTime, formatGBP, monthName, monthlyAmount, parsePence, penceToInput, signedAmount,
 } from './calc.js';
@@ -123,7 +123,9 @@ function defaultMonthFilter() {
 }
 
 const FILTER_TESTS = {
-  choice: (col, f, e) => f.values.includes(col.display(e)),
+  choice: (col, f, e) => col.key === 'category'
+    ? expenseCategories(e).some(c => f.values.includes(c))
+    : f.values.includes(col.display(e)),
   text: (col, f, e) => col.display(e).toLowerCase().includes(f.text.toLowerCase()),
   number: (col, f, e) => (f.min == null || e.amount >= f.min) && (f.max == null || e.amount <= f.max),
   date: (col, f, e) => {
@@ -173,7 +175,7 @@ function openColumnMenu(key) {
   dialog.querySelector('[data-title]').textContent = col.label;
   const box = dialog.querySelector('[data-filter]');
   if (col.type === 'choice') {
-    const values = [...new Set(store.getData().expenses.map(col.display))].sort();
+    const values = [...new Set(store.getData().expenses.flatMap(e => col.key === 'category' ? expenseCategories(e) : [col.display(e)]))].sort();
     box.innerHTML = values.length
       ? values.map(v => `<label class="check"><input type="checkbox" name="values" value="${esc(v)}" ${f?.values.includes(v) ? 'checked' : ''}> ${esc(v)}</label>`).join('')
       : '<p class="muted">No values to filter.</p>';
@@ -225,6 +227,11 @@ function toast(message) {
   el.classList.add('show');
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+function selectedCategories(form) {
+  const values = [...form.querySelectorAll('input[name="category"]:checked')].map(input => input.value);
+  if (!values.length) throw new Error('Select at least one category.');
+  return values.join(', ');
 }
 const capitalise = s => s[0].toUpperCase() + s.slice(1);
 
@@ -301,13 +308,14 @@ const openExpenseForm = recordDialog({
   selector: '#expense-dialog', table: 'expenses', noun: 'expense',
   read: f => ({
     type: f.type.value, amount: requiredPence(f.amount.value, 'amount'),
-    category: f.category.value, monthId: f.monthId.value, description: f.description.value.trim(),
+    category: selectedCategories(f), monthId: f.monthId.value, description: f.description.value.trim(),
   }),
   fill: (f, e) => {
-    // Keep a category no longer in the config list selectable on old records.
-    const categories = e.category && !CATEGORIES.includes(e.category) ? [...CATEGORIES, e.category] : CATEGORIES;
-    f.category.innerHTML = placeholderOption + categories.map(c => option(c, c, c === e.category)).join('');
-    if (!e.category) f.category.value = '';
+    const selected = expenseCategories(e);
+    const categories = [...new Set([...CATEGORIES, ...selected])];
+    const box = f.querySelector('#expense-categories');
+    box.innerHTML = categories.map(c => `<label class="check"><input type="checkbox" name="category" value="${esc(c)}" ${selected.includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('');
+    box.closest('details').open = true;
     f.monthId.innerHTML = monthsNewestFirst().map(m => option(m.id, monthName(m), m.id === e.monthId)).join('');
     f.type.value = e.type ?? 'out';
     f.amount.value = penceToInput(e.amount);

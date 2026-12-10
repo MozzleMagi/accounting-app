@@ -1,6 +1,6 @@
 // Offline support: cache the app shell, serve it cache-first.
 // Bump the version here and in Settings (index.html) whenever app files change.
-const CACHE_VERSION = 'accounting-app-v11';
+const CACHE_VERSION = 'accounting-app-v12';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/calc.js', 'js/config.js', 'js/store.js',

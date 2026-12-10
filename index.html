@@ -126,7 +126,7 @@
         <div class="card data-actions">
           <button type="button" id="refresh-app" class="secondary" style="grid-column: 1 / -1;">Refresh app</button>
         </div>
-        <p class="group-note">Version 11 · Refresh downloads the latest app files and keeps your saved records.</p>
+        <p class="group-note">Version 12 · Refresh downloads the latest app files and keeps your saved records.</p>
       </section>
     </section>
   </main>
@@ -179,7 +179,7 @@
         <label><input type="radio" name="type" value="in"> Money in</label>
       </div>
       <label>Amount <span class="money"><input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" required></span></label>
-      <label>Category <select name="category" required></select></label>
+      <details><summary class="field-label">Categories (select one or more)</summary><div id="expense-categories" class="filter-box"></div></details>
       <label>Month <select name="monthId" required></select></label>
       <label>Description <input name="description" autocomplete="off" maxlength="200" placeholder="Optional"></label>
       <p class="form-error" role="alert"></p>
