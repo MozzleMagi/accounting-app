@@ -32,7 +32,7 @@
         <div class="table-wrap">
           <table class="grid">
             <thead>
-              <tr><th scope="row">Total</th><th id="expense-total" class="num" aria-live="polite"></th><th colspan="4"></th></tr>
+              <tr><th scope="row">Total</th><th id="expense-total" class="num" aria-live="polite"></th><th colspan="5"></th></tr>
               <tr id="expense-head"></tr>
             </thead>
             <tbody id="expense-rows"></tbody>
@@ -106,6 +106,25 @@
       </section>
 
       <section class="group">
+        <h2 class="group-title">Value key</h2>
+        <dl class="card" id="value-key"></dl>
+        <details class="card" id="expense-options">
+          <summary>Edit expense options</summary>
+          <form id="choices-form">
+            <p class="group-note">Add, edit or remove one option per line. Changes apply to future selections. Existing expenses keep their labels.</p>
+            <label>Categories<textarea name="categories" rows="6" required></textarea></label>
+            <p class="group-note">Avoid commas. Keep “Fuel” for automatic fuel tracking.</p>
+            <label>Money out types<textarea name="out" rows="2" required></textarea></label>
+            <label>Money in types<textarea name="in" rows="2" required></textarea></label>
+            <label>Values<textarea name="values" rows="8" required></textarea></label>
+            <p class="group-note">Use a vertical bar to add a description, e.g. Travel | Holidays and weekends away.</p>
+            <p class="form-error" role="alert"></p>
+            <button class="primary block">Save options</button>
+          </form>
+        </details>
+      </section>
+
+      <section class="group">
         <h2 class="group-title">Calculations</h2>
         <p class="group-note" id="calc-month"></p>
         <dl class="card calc" id="calc-list"></dl>
@@ -126,7 +145,7 @@
         <div class="card data-actions">
           <button type="button" id="refresh-app" class="secondary" style="grid-column: 1 / -1;">Refresh app</button>
         </div>
-        <p class="group-note">Version 12 · Refresh downloads the latest app files and keeps your saved records.</p>
+        <p class="group-note">Version 13 · Refresh downloads the latest app files and keeps your saved records.</p>
       </section>
     </section>
   </main>
@@ -174,11 +193,9 @@
   <dialog id="expense-dialog">
     <form>
       <h2 data-title></h2>
-      <div class="segmented" role="radiogroup" aria-label="Type">
-        <label><input type="radio" name="type" value="out" required> Money out</label>
-        <label><input type="radio" name="type" value="in"> Money in</label>
-      </div>
+      <div id="expense-types" class="segmented" role="radiogroup" aria-label="Type"></div>
       <label>Amount <span class="money"><input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" required></span></label>
+      <label>Value (required)<select name="rating" required></select></label>
       <details><summary class="field-label">Categories (select one or more)</summary><div id="expense-categories" class="filter-box"></div></details>
       <label>Month <select name="monthId" required></select></label>
       <label>Description <input name="description" autocomplete="off" maxlength="200" placeholder="Optional"></label>

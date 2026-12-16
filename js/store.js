@@ -1,7 +1,7 @@
 // Single source of truth: Dataverse-style tables kept in localStorage.
 // Every change is applied to a copy, validated (schema + relationships), saved,
 // and only then made live, so a failed change never leaves partial data behind.
-import { STORAGE_KEY, SCHEMA_VERSION, EXPENSE_TYPES, FREQUENCIES } from './config.js';
+import { DEFAULT_CHOICES, choiceName, STORAGE_KEY, SCHEMA_VERSION, EXPENSE_TYPES, FREQUENCIES } from './config.js';
 
 const isPence = v => Number.isSafeInteger(v) && v >= 0;
 const isPositivePence = v => isPence(v) && v > 0;
@@ -14,8 +14,9 @@ const isNonEmptyText = v => isText(v) && v.trim() !== '';
 const TABLES = {
   months: { startDate: isDate, endDate: isDate, amexDebt: isOptionalPence, debitLeft: isOptionalPence },
   expenses: {
-    monthId: isText, amount: isPositivePence, type: v => v in EXPENSE_TYPES,
-    category: isNonEmptyText, description: isText,
+    monthId: isText, amount: isPositivePence, type: v => isText(v) && Object.hasOwn(EXPENSE_TYPES, v),
+    category: isNonEmptyText, value: v => v === undefined || isNonEmptyText(v),
+    typeLabel: v => v === undefined || isNonEmptyText(v), description: isText,
   },
   recurringCosts: {
     name: isNonEmptyText, amount: isPositivePence, frequency: v => v in FREQUENCIES,
@@ -34,6 +35,23 @@ function validate(d) {
   if (!d || typeof d !== 'object') throw new Error('Not a valid data file.');
   if (d.schemaVersion !== SCHEMA_VERSION) throw new Error(`Unsupported data version: ${d.schemaVersion}.`);
   if (!d.settings || !isOptionalPence(d.settings.income)) throw new Error('Invalid income value.');
+
+  if (d.settings.choices !== undefined) {
+    const choices = d.settings.choices;
+    const types = new Set();
+    for (const key of Object.keys(DEFAULT_CHOICES)) {
+      const list = choices?.[key];
+      if (!Array.isArray(list) || !list.length) throw new Error('Keep at least one option in each list.');
+      const seen = key === 'out' || key === 'in' ? types : new Set();
+      for (const line of list) {
+        if (!isNonEmptyText(line) || /[\r\n]/.test(line) || (key !== 'values' && line.includes('|')) ||
+            (key === 'categories' && line.includes(','))) throw new Error('Use one option per line without commas in categories. Only Values can include |.');
+        const name = choiceName(line).toLowerCase();
+        if (!name || seen.has(name) || (key === 'values' && name === 'unrated')) throw new Error('Use unique, non-empty names. Unrated is reserved for older expenses.');
+        seen.add(name);
+      }
+    }
+  }
 
   const ids = new Set();
   for (const [table, columns] of Object.entries(TABLES)) {
@@ -98,8 +116,10 @@ function commit(mutate) {
 }
 
 // Keep only a table's own columns, so stray fields never reach storage.
-const pickColumns = (table, fields) =>
-  Object.fromEntries(Object.keys(TABLES[table]).map(col => [col, fields[col]]));
+function pickColumns(table, fields, importing = false) {
+  if (!importing && table === 'expenses' && !isNonEmptyText(fields.value)) throw new Error('Choose a Value.');
+  return Object.fromEntries(Object.keys(TABLES[table]).map(col => [col, fields[col]]));
+}
 
 export function createRecord(table, fields) {
   const now = new Date().toISOString();
@@ -123,8 +143,12 @@ export function deleteRecord(table, id) {
   commit(d => { d[table] = d[table].filter(r => r.id !== id); });
 }
 
+export function setChoices(choices) {
+  commit(d => { d.settings = { ...d.settings, choices, modifiedOn: new Date().toISOString() }; });
+}
+
 export function setIncome(pence) {
-  commit(d => { d.settings = { income: pence, modifiedOn: new Date().toISOString() }; });
+  commit(d => { d.settings = { ...d.settings, income: pence, modifiedOn: new Date().toISOString() }; });
 }
 
 export const exportJSON = () => JSON.stringify(data, null, 2);
@@ -136,10 +160,10 @@ export function importJSON(text) {
   validate(parsed);
   const clean = {
     schemaVersion: SCHEMA_VERSION,
-    settings: { income: parsed.settings.income, modifiedOn: parsed.settings.modifiedOn ?? null },
+    settings: { choices: parsed.settings.choices, income: parsed.settings.income, modifiedOn: parsed.settings.modifiedOn ?? null },
   };
   for (const table of Object.keys(TABLES)) {
-    clean[table] = parsed[table].map(r => ({ id: r.id, ...pickColumns(table, r), createdOn: r.createdOn, modifiedOn: r.modifiedOn }));
+    clean[table] = parsed[table].map(r => ({ id: r.id, ...pickColumns(table, r, true), createdOn: r.createdOn, modifiedOn: r.modifiedOn }));
   }
   commit(d => Object.assign(d, clean));
 }

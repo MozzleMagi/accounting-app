@@ -34,3 +34,18 @@ export const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
+
+export const DEFAULT_CHOICES = {
+  categories: CATEGORIES,
+  out: [EXPENSE_TYPES.out],
+  in: [EXPENSE_TYPES.in],
+  values: [
+    'Essential | Everyday needs such as groceries for cooking, fuel, repairs, household supplies and healthcare.',
+    'Meaningful | Something you’ll use or enjoy long term, like a coffee machine, a great game, hobby equipment, a keyboard, PC upgrades or room décor.',
+    'Social | Spending to be with others, such as meals out with friends, drinks or parties.',
+    'Convenience/ Pleasure | A shortcut or occasional treat, like an Uber ride, an impulse lunch, snacks or a special meal.',
+    'Wasteful | Spending you’d skip next time, like unnecessary groceries or an avoidable Uber Eats or Deliveroo order.',
+  ],
+};
+
+export const choiceName = line => line.split('|', 1)[0].trim();

@@ -1,5 +1,5 @@
 // UI: renders every view from the store and turns user input into store changes.
-import { CATEGORIES, EXPENSE_TYPES, FREQUENCIES, UI_KEY, expenseCategories } from './config.js';
+import { DEFAULT_CHOICES, choiceName, EXPENSE_TYPES, FREQUENCIES, UI_KEY, expenseCategories } from './config.js';
 import {
   calculate, divRound, formatDate, formatDateTime, formatGBP, monthName, monthlyAmount, parsePence, penceToInput, signedAmount,
 } from './calc.js';
@@ -44,6 +44,7 @@ function render() {
   renderHome(calc);
   renderExpenses();
   renderSettings(calc);
+  renderChoices();
 }
 
 function renderHome(calc) {
@@ -104,11 +105,14 @@ const monthLabel = id => { const m = store.getData().months.find(x => x.id === i
 
 // type: how the column filters — choice (pick values), text (contains), number (min/max), date (from/to).
 // Listed in display order: the most useful columns first so they fit a phone screen.
+const typeLabel = e => e.typeLabel ?? EXPENSE_TYPES[e.type];
+const valueLabel = e => e.value ?? 'Unrated';
 const COLUMNS = [
   { key: 'category', label: 'Category', type: 'choice', sortValue: e => e.category, display: e => e.category },
   { key: 'amount', label: 'Amount', type: 'number', sortValue: e => e.amount, display: e => (e.type === 'in' ? '+' : '') + formatGBP(e.amount) },
+  { key: 'value', label: 'Value', type: 'choice', sortValue: valueLabel, display: valueLabel },
   { key: 'description', label: 'Description', type: 'text', sortValue: e => e.description.toLowerCase(), display: e => e.description },
-  { key: 'type', label: 'Type', type: 'choice', sortValue: e => EXPENSE_TYPES[e.type], display: e => EXPENSE_TYPES[e.type] },
+  { key: 'type', label: 'Type', type: 'choice', sortValue: typeLabel, display: typeLabel },
   { key: 'createdOn', label: 'Created On', type: 'date', sortValue: e => e.createdOn, display: e => formatDateTime(e.createdOn) },
   { key: 'month', label: 'Month', type: 'choice', sortValue: e => monthLabel(e.monthId), display: e => monthLabel(e.monthId) },
 ];
@@ -304,20 +308,62 @@ const openMonthForm = recordDialog({
   preview: f => (f.startDate.value && f.endDate.value ? `Name: ${monthName({ startDate: f.startDate.value, endDate: f.endDate.value })}` : ''),
 });
 
+const choices = () => store.getData().settings.choices ?? DEFAULT_CHOICES;
+const optionsPanel = $('#expense-options');
+const choicesForm = $('#choices-form');
+
+function renderChoices() {
+  $('#value-key').innerHTML = choices().values.map(line => {
+    const [name, ...description] = line.split('|');
+    return `<dt>${esc(name.trim())}</dt><dd>${esc(description.join('|').trim())}</dd>`;
+  }).join('');
+}
+
+optionsPanel.ontoggle = () => {
+  if (!optionsPanel.open) return;
+  for (const key of Object.keys(DEFAULT_CHOICES)) choicesForm.elements[key].value = choices()[key].join('\n');
+  choicesForm.querySelector('.form-error').textContent = '';
+};
+choicesForm.onsubmit = event => {
+  event.preventDefault();
+  const lists = {};
+  for (const key of Object.keys(DEFAULT_CHOICES)) {
+    lists[key] = choicesForm.elements[key].value.split('\n').map(line => line.trim()).filter(Boolean);
+  }
+  try {
+    store.setChoices(lists);
+    optionsPanel.open = false;
+    toast('Expense options saved');
+  } catch (err) { choicesForm.querySelector('.form-error').textContent = err.message; }
+};
+
 const openExpenseForm = recordDialog({
   selector: '#expense-dialog', table: 'expenses', noun: 'expense',
   read: f => ({
-    type: f.type.value, amount: requiredPence(f.amount.value, 'amount'),
+    type: f.type.value, typeLabel: f.querySelector('[name="type"]:checked').dataset.label,
+    value: f.rating.value, amount: requiredPence(f.amount.value, 'amount'),
     category: selectedCategories(f), monthId: f.monthId.value, description: f.description.value.trim(),
   }),
   fill: (f, e) => {
     const selected = expenseCategories(e);
-    const categories = [...new Set([...CATEGORIES, ...selected])];
+    const lists = choices();
+    const categories = [...new Set([...lists.categories, ...selected])];
+    const values = new Set(lists.values.map(choiceName));
+    if (e.value) values.add(e.value);
+    f.rating.innerHTML = placeholderOption + [...values].map(v => option(v, v, v === e.value)).join('');
+    f.rating.value = e.value ?? '';
+    const types = Object.keys(EXPENSE_TYPES).flatMap(direction => {
+      const labels = new Set(lists[direction]);
+      if (direction === e.type) labels.add(typeLabel(e));
+      return [...labels].map(label => `<label><input type="radio" name="type" required value="${direction}" data-label="${esc(label)}"
+        ${direction === e.type && label === typeLabel(e) ? 'checked' : ''}> ${esc(label)}</label>`);
+    });
+    $('#expense-types').innerHTML = types.join('');
+    if (!e.type) f.querySelector('[name="type"]').checked = true;
     const box = f.querySelector('#expense-categories');
     box.innerHTML = categories.map(c => `<label class="check"><input type="checkbox" name="category" value="${esc(c)}" ${selected.includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('');
     box.closest('details').open = true;
     f.monthId.innerHTML = monthsNewestFirst().map(m => option(m.id, monthName(m), m.id === e.monthId)).join('');
-    f.type.value = e.type ?? 'out';
     f.amount.value = penceToInput(e.amount);
     f.description.value = e.description ?? '';
   },
