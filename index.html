@@ -32,7 +32,7 @@
         <div class="table-wrap">
           <table class="grid">
             <thead>
-              <tr><th scope="row">Total</th><th id="expense-total" class="num" aria-live="polite"></th><th colspan="5"></th></tr>
+              <tr><th scope="row">Total</th><th id="expense-total" class="num" aria-live="polite"></th><th colspan="6"></th></tr>
               <tr id="expense-head"></tr>
             </thead>
             <tbody id="expense-rows"></tbody>
@@ -145,7 +145,7 @@
         <div class="card data-actions">
           <button type="button" id="refresh-app" class="secondary" style="grid-column: 1 / -1;">Refresh app</button>
         </div>
-        <p class="group-note">Version 13 · Refresh downloads the latest app files and keeps your saved records.</p>
+        <p class="group-note">Version 14 · Refresh downloads the latest app files and keeps your saved records.</p>
       </section>
     </section>
   </main>
@@ -195,8 +195,11 @@
       <h2 data-title></h2>
       <div id="expense-types" class="segmented" role="radiogroup" aria-label="Type"></div>
       <label>Amount <span class="money"><input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" required></span></label>
-      <label>Value (required)<select name="rating" required></select></label>
+      <label>Value <span id="value-status">(required)</span><select name="rating" required></select></label>
       <details><summary class="field-label">Categories (select one or more)</summary><div id="expense-categories" class="filter-box"></div></details>
+      <label hidden>Pence per litre (optional)
+        <input name="pencePerLitre" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 139.9" disabled>
+      </label>
       <label>Month <select name="monthId" required></select></label>
       <label>Description <input name="description" autocomplete="off" maxlength="200" placeholder="Optional"></label>
       <p class="form-error" role="alert"></p>

@@ -1,5 +1,5 @@
 // UI: renders every view from the store and turns user input into store changes.
-import { DEFAULT_CHOICES, choiceName, EXPENSE_TYPES, FREQUENCIES, UI_KEY, expenseCategories } from './config.js';
+import { FUEL_CATEGORY, DEFAULT_CHOICES, choiceName, EXPENSE_TYPES, FREQUENCIES, UI_KEY, expenseCategories } from './config.js';
 import {
   calculate, divRound, formatDate, formatDateTime, formatGBP, monthName, monthlyAmount, parsePence, penceToInput, signedAmount,
 } from './calc.js';
@@ -111,6 +111,8 @@ const COLUMNS = [
   { key: 'category', label: 'Category', type: 'choice', sortValue: e => e.category, display: e => e.category },
   { key: 'amount', label: 'Amount', type: 'number', sortValue: e => e.amount, display: e => (e.type === 'in' ? '+' : '') + formatGBP(e.amount) },
   { key: 'value', label: 'Value', type: 'choice', sortValue: valueLabel, display: valueLabel },
+  { key: 'pencePerLitre', label: 'Pence per litre', type: 'number', unit: 'p/L',
+    sortValue: e => e.pencePerLitre ?? -1, display: e => e.pencePerLitre == null ? '—' : e.pencePerLitre + 'p' },
   { key: 'description', label: 'Description', type: 'text', sortValue: e => e.description.toLowerCase(), display: e => e.description },
   { key: 'type', label: 'Type', type: 'choice', sortValue: typeLabel, display: typeLabel },
   { key: 'createdOn', label: 'Created On', type: 'date', sortValue: e => e.createdOn, display: e => formatDateTime(e.createdOn) },
@@ -131,7 +133,10 @@ const FILTER_TESTS = {
     ? expenseCategories(e).some(c => f.values.includes(c))
     : f.values.includes(col.display(e)),
   text: (col, f, e) => col.display(e).toLowerCase().includes(f.text.toLowerCase()),
-  number: (col, f, e) => (f.min == null || e.amount >= f.min) && (f.max == null || e.amount <= f.max),
+  number: (col, f, e) => {
+    const n = e[col.key];
+    return n != null && (f.min == null || n >= f.min) && (f.max == null || n <= f.max);
+  },
   date: (col, f, e) => {
     const day = new Date(e.createdOn).toLocaleDateString('en-CA');
     return (!f.from || day >= f.from) && (!f.to || day <= f.to);
@@ -186,8 +191,9 @@ function openColumnMenu(key) {
   } else if (col.type === 'text') {
     box.innerHTML = `<label>Contains <input name="text" autocomplete="off" value="${esc(f?.text ?? '')}"></label>`;
   } else if (col.type === 'number') {
-    box.innerHTML = `<label>At least (£) <input name="min" inputmode="decimal" value="${penceToInput(f?.min)}"></label>
-      <label>At most (£) <input name="max" inputmode="decimal" value="${penceToInput(f?.max)}"></label>`;
+    const format = col.key === 'amount' ? penceToInput : n => n ?? '';
+    box.innerHTML = `<label>At least (${col.unit ?? '£'}) <input name="min" inputmode="decimal" value="${format(f?.min)}"></label>
+      <label>At most (${col.unit ?? '£'}) <input name="max" inputmode="decimal" value="${format(f?.max)}"></label>`;
   } else {
     box.innerHTML = `<label>From <input type="date" name="from" value="${f?.from ?? ''}"></label>
       <label>To <input type="date" name="to" value="${f?.to ?? ''}"></label>`;
@@ -202,7 +208,11 @@ function readColumnFilter(col, form) {
   if (col.type === 'choice') { const values = fd.getAll('values'); return values.length ? { values } : null; }
   if (col.type === 'text') { const text = fd.get('text').trim(); return text ? { text } : null; }
   if (col.type === 'date') { const from = fd.get('from'), to = fd.get('to'); return from || to ? { from, to } : null; }
-  const min = parsePence(fd.get('min')), max = parsePence(fd.get('max'));
+  const parse = col.key === 'amount' ? parsePence : text => {
+    const n = parsePence(text);
+    return n == null ? null : n / 100;
+  };
+  const min = parse(fd.get('min')), max = parse(fd.get('max'));
   return min != null || max != null ? { min, max } : null;
 }
 
@@ -337,11 +347,23 @@ choicesForm.onsubmit = event => {
   } catch (err) { choicesForm.querySelector('.form-error').textContent = err.message; }
 };
 
+function syncExpenseFields(form) {
+  const required = form.type.value === 'out';
+  form.rating.required = required;
+  form.rating.options[0].disabled = required;
+  $('#value-status').textContent = required ? '(required)' : '(optional)';
+  const fuel = form.querySelector(`input[name="category"][value="${FUEL_CATEGORY}"]`)?.checked;
+  form.pencePerLitre.disabled = !fuel;
+  form.pencePerLitre.closest('label').hidden = !fuel;
+}
+
 const openExpenseForm = recordDialog({
   selector: '#expense-dialog', table: 'expenses', noun: 'expense',
   read: f => ({
     type: f.type.value, typeLabel: f.querySelector('[name="type"]:checked').dataset.label,
-    value: f.rating.value, amount: requiredPence(f.amount.value, 'amount'),
+    value: f.rating.value || undefined,
+    pencePerLitre: f.pencePerLitre.disabled || !f.pencePerLitre.value ? undefined : f.pencePerLitre.valueAsNumber,
+    amount: requiredPence(f.amount.value, 'amount'),
     category: selectedCategories(f), monthId: f.monthId.value, description: f.description.value.trim(),
   }),
   fill: (f, e) => {
@@ -363,6 +385,9 @@ const openExpenseForm = recordDialog({
     const box = f.querySelector('#expense-categories');
     box.innerHTML = categories.map(c => `<label class="check"><input type="checkbox" name="category" value="${esc(c)}" ${selected.includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('');
     box.closest('details').open = true;
+    f.pencePerLitre.value = e.pencePerLitre ?? '';
+    f.onchange = () => syncExpenseFields(f);
+    syncExpenseFields(f);
     f.monthId.innerHTML = monthsNewestFirst().map(m => option(m.id, monthName(m), m.id === e.monthId)).join('');
     f.amount.value = penceToInput(e.amount);
     f.description.value = e.description ?? '';

@@ -16,6 +16,7 @@ const TABLES = {
   expenses: {
     monthId: isText, amount: isPositivePence, type: v => isText(v) && Object.hasOwn(EXPENSE_TYPES, v),
     category: isNonEmptyText, value: v => v === undefined || isNonEmptyText(v),
+    pencePerLitre: v => v === undefined || (Number.isFinite(v) && v > 0),
     typeLabel: v => v === undefined || isNonEmptyText(v), description: isText,
   },
   recurringCosts: {
@@ -117,7 +118,7 @@ function commit(mutate) {
 
 // Keep only a table's own columns, so stray fields never reach storage.
 function pickColumns(table, fields, importing = false) {
-  if (!importing && table === 'expenses' && !isNonEmptyText(fields.value)) throw new Error('Choose a Value.');
+  if (!importing && table === 'expenses' && fields.type === 'out' && !isNonEmptyText(fields.value)) throw new Error('Choose a Value.');
   return Object.fromEntries(Object.keys(TABLES[table]).map(col => [col, fields[col]]));
 }
 
